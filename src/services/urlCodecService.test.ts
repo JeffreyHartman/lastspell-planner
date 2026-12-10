@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   decodePlannerStateFromQuery,
   encodePlannerStateToQuery,
+  isLegacyUrlFormat,
   type PlannerState,
 } from "./urlCodecService";
 import { getPerkById } from "./perkService";
@@ -78,7 +79,9 @@ describe("compact share links", () => {
 
   it("writes the compact format byte for byte", () => {
     const query = encodePlannerStateToQuery(fullBuild);
-    expect(new URLSearchParams(query).get("name")).toBe("Rånger & Co / #1");
+    expect(query).toBe(
+      "name=R%C3%A5nger+%26+Co+%2F+%231&b=MC4uMS4xLDMuMi4xLDkuNTszLjcuMzEuMSwzNS41LjE7NC4xMDs1LjQuNzYuMSw4NC41LjE7Ny4uNTYuMnwxMi4zOzM3LjA7MS4xfDEuMzs4LjI7MzAuMQ",
+    );
     expect(blobOf(query)).toBe(
       "0..1.1,3.2.1,9.5;3.7.31.1,35.5.1;4.10;5.4.76.1,84.5.1;7..56.2|12.3;37.0;1.1|1.3;8.2;30.1",
     );
@@ -242,8 +245,37 @@ describe("legacy share links", () => {
     expect(state).toEqual(build({ 0: { perks: [selected(2)] } }));
   });
 
-  it("has no build name, because legacy links never carried one", () => {
+  it("ignores a name parameter, because legacy links never carried one", () => {
     expect(decodePlannerStateFromQuery("?c0p=1-1").name).toBe("");
+    expect(decodePlannerStateFromQuery("?name=Mine&c0p=1-1").name).toBe("");
+  });
+
+  it("trims spaces around weapon set ids", () => {
+    expect(decodePlannerStateFromQuery("?wpns=sword%2C%20offhand-dagger").weapons).toEqual({
+      weapons: [
+        { weaponId: "sword", stars: 0 },
+        { weaponId: "offhand-dagger", stars: 0 },
+      ],
+    });
+  });
+
+  it("clamps ranked weapon stars to 0..3", () => {
+    expect(decodePlannerStateFromQuery("?wpns=sword~9;longbow~-1").weapons).toEqual({
+      weapons: [
+        { weaponId: "sword", stars: 3 },
+        { weaponId: "longbow", stars: 0 },
+      ],
+    });
+  });
+
+  it("reads attribute ids and stars as JavaScript numbers", () => {
+    expect(decodePlannerStateFromQuery("?attrs=1~1e1;1e0~2").attributePlans).toEqual({ 1: { stars: 2 } });
+    expect(decodePlannerStateFromQuery("?attrs=2~1e1").attributePlans).toEqual({ 2: { stars: 3 } });
+    expect(decodePlannerStateFromQuery("?attrs=1.5~2").attributePlans).toEqual({});
+  });
+
+  it("reads perk ids as JavaScript numbers", () => {
+    expect(decodePlannerStateFromQuery("?c0p=1e0-1").perkColumns[0].perks).toEqual([selected(1)]);
   });
 
   it("re-encodes to a compact link that decodes to the same build", () => {
@@ -251,5 +283,25 @@ describe("legacy share links", () => {
       "?c0p=1-1&c3t=poison&c3p=31-1-b&c5t=dwarf&c5p=76-1&wpns=sword~3&attrs=1~2",
     );
     expect(decodePlannerStateFromQuery(encodePlannerStateToQuery(legacy))).toEqual(legacy);
+  });
+});
+
+describe("isLegacyUrlFormat", () => {
+  it("is true for legacy parameters with or without the leading ?", () => {
+    expect(isLegacyUrlFormat("?c0p=1-1")).toBe(true);
+    expect(isLegacyUrlFormat("c2t=poison")).toBe(true);
+    expect(isLegacyUrlFormat("wpns=sword")).toBe(true);
+    expect(isLegacyUrlFormat("attrs=1~2")).toBe(true);
+  });
+
+  it("is false for compact links, empty queries and other parameters", () => {
+    expect(isLegacyUrlFormat("name=X&b=fHw")).toBe(false);
+    expect(isLegacyUrlFormat("?b=&c0p=1-1")).toBe(false);
+    expect(isLegacyUrlFormat("")).toBe(false);
+    expect(isLegacyUrlFormat("?name=X&cp=1")).toBe(false);
+  });
+
+  it("treats an empty b parameter as compact, which decodes to an empty build", () => {
+    expect(decodePlannerStateFromQuery("?b=&c0p=1-1")).toEqual(build());
   });
 });

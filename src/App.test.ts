@@ -91,17 +91,19 @@ describe("opening a saved build", () => {
     const [saved] = storedBuilds();
     expect(saved.name).toBe("February build");
     expect(nameInput().value).toBe("February build");
-    expect(new URLSearchParams(saved.query).get("name")).toBe("February build");
-    expect(new URLSearchParams(saved.query).has("b")).toBe(true);
+    // b = "0..1.1|1.3|": Fatality in column 0, Sword at 3 stars.
+    expect(saved.query).toBe("name=February+build&b=MC4uMS4xfDEuM3w");
     expect(window.location.search.slice(1)).toBe(saved.query);
   });
 
-  it("does not rewrite a saved build whose query is already compact", async () => {
+  it("does not rewrite a compact saved build on open, even when decoding drops data", async () => {
+    // b = "0..1.1,38.3|1.3|": Sadist (38) is tier 4 now, so decoding drops it.
+    const query = "name=March+build&b=MC4uMS4xLDM4LjN8MS4zfA";
     await mountWithSavedBuilds([
       {
         id: "mar",
         name: "March build",
-        query: "name=March+build&b=MC4uMS4xfDEuM3w",
+        query,
         createdAt: "2026-03-05T00:00:00.000Z",
         updatedAt: "2026-03-05T00:00:00.000Z",
       },
@@ -110,6 +112,7 @@ describe("opening a saved build", () => {
     await openSavedBuild("March build");
 
     const [saved] = storedBuilds();
+    expect(saved.query).toBe(query);
     expect(saved.updatedAt).toBe("2026-03-05T00:00:00.000Z");
     expect(window.location.search).toBe("?name=March+build&b=MC4uMS4xfDEuM3w");
   });

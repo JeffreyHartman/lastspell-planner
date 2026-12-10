@@ -155,6 +155,7 @@ import { useAttributeStore } from "@/stores/attributeStore";
 import {
   encodePlannerStateToQuery,
   decodePlannerStateFromQuery,
+  isLegacyUrlFormat,
 } from "@/services/urlCodecService";
 import type { PerkColumnType } from "@/types/PerkColumn";
 
@@ -248,12 +249,13 @@ const loadSavedBuild = (build: SavedBuild) => {
   activeSavedBuildId.value = build.id;
   hydrateFromState(build.query, build.name);
 
-  // Rewrites a stored query that is not in the current compact form, such as a legacy one.
-  nextTick(() => {
-    if (getCurrentQuery() !== build.query) {
+  // Compact queries are not rewritten on open, so data the decoder drops (such as
+  // a perk whose tier moved) stays in storage until the player edits the build.
+  if (isLegacyUrlFormat(build.query)) {
+    nextTick(() => {
       persistCurrentBuild(build.id);
-    }
-  });
+    });
+  }
 };
 
 const onDeleteBuild = (build: SavedBuild) => {

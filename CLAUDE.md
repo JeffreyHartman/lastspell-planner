@@ -59,9 +59,9 @@ The base64 blob decodes to a pipe-separated string: `PERKS|WEAPONS|ATTRIBUTES`
 **Legacy format** (auto-detected and migrated):
 - `c{index}t=<type>`, `c{index}p=<perkId>-<tier>[-b]`, `wpns=...`, `attrs=...`
 
-Codec logic lives in `services/urlCodecService.ts`, and its interface is `encodePlannerStateToQuery` and `decodePlannerStateFromQuery`. Decode reads the compact format and every legacy format itself; callers never check the format. Legacy decoders must stay (`docs/adr/0001-decode-every-share-link-format.md`), and `urlCodecService.test.ts` pins both the compact bytes and real legacy links.
+Codec logic lives in `services/urlCodecService.ts`, and its interface is `encodePlannerStateToQuery`, `decodePlannerStateFromQuery` and `isLegacyUrlFormat`. Decode reads the compact format and every legacy format itself, so callers decode without checking the format first. Legacy decoders must stay (`docs/adr/0001-decode-every-share-link-format.md`), and `urlCodecService.test.ts` pins both the compact bytes and real legacy links.
 
-When a saved build is opened, App.vue re-saves it if its stored query differs from the re-encoded one. This rewrites legacy queries to the compact format once.
+When a saved build with a legacy query is opened, App.vue re-saves it once in the compact format and keeps its stored name. A compact saved build is not rewritten on open, so data that the decoder drops stays in storage until the player edits the build.
 
 Sync flow: on mount, App.vue decodes URL → populates stores + passes `initialState` prop to PerkTree. On change, App.vue reads all state and writes the URL via `window.history.replaceState()`. An `isHydrating` flag prevents redundant writes during initial load.
 

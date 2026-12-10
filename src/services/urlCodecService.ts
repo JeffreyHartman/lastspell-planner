@@ -289,6 +289,13 @@ export const decodePlannerStateFromQuery = (search: string): PlannerState => {
   }
 };
 
+/**
+ * Whether a URL query string, with or without the leading `?`, is a legacy
+ * share link: it has legacy parameters and no `b` parameter.
+ */
+export const isLegacyUrlFormat = (search: string): boolean =>
+  isLegacyQuery(new URLSearchParams(search));
+
 // --- Legacy format, written before 2026-03-01 ---
 // Each section was its own query parameter:
 //   c{i}t=<column type>, c{i}p=<perkId>-<tier>[-b] (repeated per perk)

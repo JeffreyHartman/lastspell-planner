@@ -4,5 +4,5 @@ Share links are posted in forums and chats, and saved builds keep their query in
 
 ## Consequences
 
-- Changing the meaning of a stored value breaks old links even when the parser is untouched. Perk IDs, weapon `numId`s, attribute IDs, and the column type indexes must keep their meaning.
+- Changing the meaning of a stored value breaks old links even when the parser is untouched. Perk IDs, weapon `numId`s and string IDs, attribute IDs, column type names, and column type indexes must keep their meaning.
 - A perk link carries the perk's tier, and the decoder drops a perk whose tier no longer matches `perks.json`. A game patch that moves a perk to another tier therefore removes it from existing links.
