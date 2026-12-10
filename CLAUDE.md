@@ -11,11 +11,16 @@ The Last Spell Planner is a build planner for the game "The Last Spell." Players
 ```bash
 npm run dev          # Start Vite dev server (port 5173)
 npm run build        # Type-check (vue-tsc) then build for production
-npm run lint         # ESLint with --fix across all source files
+npm run lint         # ESLint with --fix across all source files (currently broken: see below)
 npm run preview      # Preview production build locally
+npm test             # Run vitest once (npm run test:watch to watch)
 ```
 
-No test framework is installed yet.
+Tests live next to the code as `src/**/*.test.ts` and use `vitest.config.ts`, not `vite.config.ts`, because vitest bundles a newer Vite than the app build. Component tests mount with Vue's `createApp` in happy-dom (`// @vitest-environment happy-dom` at the top of the file); `@vue/test-utils` is not installed.
+
+`npm run lint` fails: ESLint 9 rejects `--ext`, and `typescript-eslint`, which `eslint.config.js` imports, is not installed. Before a PR, run `npm run build` and `npm test`.
+
+Domain terms are in `GLOSSARY.md`. Architecture decisions are in `docs/adr/`.
 
 ## Tech Stack
 
@@ -54,7 +59,9 @@ The base64 blob decodes to a pipe-separated string: `PERKS|WEAPONS|ATTRIBUTES`
 **Legacy format** (auto-detected and migrated):
 - `c{index}t=<type>`, `c{index}p=<perkId>-<tier>[-b]`, `wpns=...`, `attrs=...`
 
-Codec logic lives in `services/urlCodecService.ts`. Legacy URLs are detected by `isLegacyUrlFormat()` and decoded via existing service functions, then re-encoded to the new format.
+Codec logic lives in `services/urlCodecService.ts`, and its interface is `encodePlannerStateToQuery` and `decodePlannerStateFromQuery`. Decode reads the compact format and every legacy format itself; callers never check the format. Legacy decoders must stay (`docs/adr/0001-decode-every-share-link-format.md`), and `urlCodecService.test.ts` pins both the compact bytes and real legacy links.
+
+When a saved build is opened, App.vue re-saves it if its stored query differs from the re-encoded one. This rewrites legacy queries to the compact format once.
 
 Sync flow: on mount, App.vue decodes URL → populates stores + passes `initialState` prop to PerkTree. On change, App.vue reads all state and writes the URL via `window.history.replaceState()`. An `isHydrating` flag prevents redundant writes during initial load.
 
@@ -65,8 +72,8 @@ Sync flow: on mount, App.vue decodes URL → populates stores + passes `initialS
 ### Services Layer
 
 - `services/perkService.ts` — perk lookup by ID, filtering by type/tier
-- `services/attributesService.ts` — attribute lookup, encode/decode helpers
-- `services/weaponService.ts` — weapon lookup by ID/numId, encode/decode helpers
+- `services/attributesService.ts` — attribute lookup, star clamping
+- `services/weaponService.ts` — weapon lookup by ID/numId, star clamping
 - `services/urlCodecService.ts` — centralized URL encode/decode (base64 compact format + legacy support)
 - `services/buildStorageService.ts` — localStorage CRUD for saved builds (save, delete, list)
 
