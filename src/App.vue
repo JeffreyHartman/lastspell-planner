@@ -217,12 +217,12 @@ const persistCurrentBuild = (buildId?: string): SavedBuild => {
   return savedBuild;
 };
 
-const hydrateFromState = (search: string) => {
+const hydrateFromState = (search: string, savedName?: string) => {
   isHydrating.value = true;
 
   const state = decodePlannerStateFromQuery(search);
 
-  buildName.value = state.name || getDefaultBuildName();
+  buildName.value = savedName || state.name || getDefaultBuildName();
   initialPerkState.value = state.perkColumns;
   weaponStore.setWeapons(state.weapons);
   attributeStore.setPlans(state.attributePlans);
@@ -246,7 +246,7 @@ const saveCurrentBuild = () => {
 
 const loadSavedBuild = (build: SavedBuild) => {
   activeSavedBuildId.value = build.id;
-  hydrateFromState(build.query);
+  hydrateFromState(build.query, build.name);
 
   // Rewrites a stored query that is not in the current compact form, such as a legacy one.
   nextTick(() => {
