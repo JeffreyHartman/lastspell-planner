@@ -1,16 +1,13 @@
 import type { PerkColumnType } from "../types/PerkColumn";
-import type { WeaponRankingsState } from "../types/Weapon";
+import type { RankedWeapon, WeaponRankingsState } from "../types/Weapon";
 import type { AttributePlansById } from "../types/Attribute";
 import { getPerkById } from "./perkService";
 import {
+  clampWeaponStars,
   getWeaponById,
   getWeaponByNumId,
-  decodeWeaponsFromUrl,
 } from "./weaponService";
-import {
-  decodeAttributePlansFromUrl,
-  getAllAttributes,
-} from "./attributesService";
+import { clampStars, getAllAttributes } from "./attributesService";
 import type { SelectedPerk } from "../types/SelectedPerk";
 
 export interface PlannerState {
@@ -52,6 +49,18 @@ const DEFAULT_COLUMN_TYPES = [
   "misc",
   "misc",
 ];
+
+const RACIAL_COLUMN_INDEX = 5;
+
+const defaultPerkColumns = (): PerkColumnType[] =>
+  DEFAULT_COLUMN_TYPES.map((type, i) => ({ id: i, type, perks: [] }));
+
+const emptyPlannerState = (name: string): PlannerState => ({
+  name,
+  perkColumns: defaultPerkColumns(),
+  weapons: { weapons: [] },
+  attributePlans: {},
+});
 
 // --- Base64 helpers (URL-safe) ---
 
@@ -105,11 +114,7 @@ const encodePerks = (columns: PerkColumnType[]): string => {
 };
 
 const decodePerks = (encoded: string): PerkColumnType[] => {
-  const columns: PerkColumnType[] = DEFAULT_COLUMN_TYPES.map((type, i) => ({
-    id: i,
-    type,
-    perks: [],
-  }));
+  const columns = defaultPerkColumns();
 
   if (!encoded) return columns;
 
@@ -229,11 +234,11 @@ const decodeAttributes = (encoded: string): AttributePlansById => {
   return plans;
 };
 
-// --- Public API ---
+// --- Public interface ---
 
 /**
- * Encode full planner state to a URL query string.
- * Format: ?name=Build+Name&b=<base64 blob>
+ * Encode full planner state to a URL query string, without the leading `?`.
+ * Format: name=Build+Name&b=<base64 blob>. The name is omitted when empty.
  */
 export const encodePlannerStateToQuery = (state: PlannerState): string => {
   const perksStr = encodePerks(state.perkColumns);
@@ -253,19 +258,49 @@ export const encodePlannerStateToQuery = (state: PlannerState): string => {
 };
 
 /**
- * Detect whether the URL uses the old (legacy) format.
+ * Decode planner state from a URL query string, with or without the leading `?`.
+ * Reads the compact format and every legacy format; input that cannot be read
+ * yields an empty build, never an error. Legacy queries have no build name.
  */
-export const isLegacyUrlFormat = (search: string): boolean => {
+export const decodePlannerStateFromQuery = (search: string): PlannerState => {
   const params = new URLSearchParams(search);
-  // Legacy if it has any of the old-style params and no 'b' param
+
+  if (isLegacyQuery(params)) {
+    return decodeLegacyQuery(params);
+  }
+
+  const name = params.get("name") ?? "";
+  const b64 = params.get("b");
+
+  if (!b64) return emptyPlannerState(name);
+
+  try {
+    const compact = fromBase64Url(b64);
+    const [perksStr = "", weaponsStr = "", attrsStr = ""] = compact.split("|");
+
+    return {
+      name,
+      perkColumns: decodePerks(perksStr),
+      weapons: decodeWeapons(weaponsStr),
+      attributePlans: decodeAttributes(attrsStr),
+    };
+  } catch {
+    return emptyPlannerState(name);
+  }
+};
+
+// --- Legacy format, written before 2026-03-01 ---
+// Each section was its own query parameter:
+//   c{i}t=<column type>, c{i}p=<perkId>-<tier>[-b] (repeated per perk)
+//   wpns=<primary>,<offhand>;...   (weapon sets, until 2026-02-25)
+//   wpns=<weaponId>~<stars>;...    (ranked weapons)
+//   attrs=<attrId>~<stars>[~<min>~<max>];...
+
+const isLegacyQuery = (params: URLSearchParams): boolean => {
   if (params.has("b")) return false;
 
   for (const key of params.keys()) {
-    if (
-      key === "wpns" ||
-      key === "attrs" ||
-      /^c\d+(t|p)$/.test(key)
-    ) {
+    if (key === "wpns" || key === "attrs" || /^c\d+(t|p)$/.test(key)) {
       return true;
     }
   }
@@ -273,32 +308,62 @@ export const isLegacyUrlFormat = (search: string): boolean => {
   return false;
 };
 
-/**
- * Decode legacy URL format into PlannerState.
- */
-const decodeLegacyUrl = (search: string): PlannerState => {
-  const params = new URLSearchParams(search);
+const decodeLegacyWeapons = (encoded: string): WeaponRankingsState => {
+  const isWeaponSets = encoded.includes(",");
+  const seen = new Set<string>();
+  const weapons: RankedWeapon[] = [];
 
-  // Decode weapons
-  const wpnsEncoded = params.get("wpns") ?? "";
-  const weapons = decodeWeaponsFromUrl(wpnsEncoded);
+  const add = (weaponId: string, stars: number) => {
+    if (getWeaponById(weaponId) && !seen.has(weaponId)) {
+      seen.add(weaponId);
+      weapons.push({ weaponId, stars });
+    }
+  };
 
-  // Decode attributes
-  const attrsEncoded = params.get("attrs") ?? "";
-  const attributePlans = decodeAttributePlansFromUrl(attrsEncoded);
+  for (const part of encoded.split(";")) {
+    if (!part) continue;
 
-  // Decode perks (replicate PerkTree.vue's onMounted logic)
-  const perkColumns: PerkColumnType[] = DEFAULT_COLUMN_TYPES.map(
-    (type, i) => ({
-      id: i,
-      type,
-      perks: [],
-    }),
-  );
+    if (isWeaponSets) {
+      for (const id of part.split(",")) add(id.trim(), 0);
+      continue;
+    }
 
-  // Handle legacy racial column migration
+    const tildeIdx = part.indexOf("~");
+    if (tildeIdx === -1) {
+      add(part, 0);
+    } else {
+      const stars = parseInt(part.slice(tildeIdx + 1), 10) || 0;
+      add(part.slice(0, tildeIdx), clampWeaponStars(stars));
+    }
+  }
+
+  return { weapons };
+};
+
+const decodeLegacyAttributes = (encoded: string): AttributePlansById => {
+  const plans: AttributePlansById = {};
+
+  for (const part of encoded.split(";")) {
+    if (!part) continue;
+
+    // Min and max targets after the stars belonged to a removed feature.
+    const [rawId, rawStars = "0"] = part.split("~");
+    const id = Number(rawId);
+    const stars = clampStars(Number(rawStars));
+
+    if (Number.isInteger(id) && KNOWN_ATTR_IDS.has(id) && stars > 0) {
+      plans[id] = { stars };
+    }
+  }
+
+  return plans;
+};
+
+const decodeLegacyQuery = (params: URLSearchParams): PlannerState => {
+  const perkColumns = defaultPerkColumns();
+
+  // Some legacy links carry the race in c0t instead of the racial column.
   const legacyRaceType = params.get("c0t");
-  const RACIAL_COLUMN_INDEX = 5;
   const hasRacialTypeInLegacyColumn =
     legacyRaceType === "dwarf" || legacyRaceType === "elf";
   const hasRacialTypeInCorrectColumn = ["dwarf", "elf"].includes(
@@ -333,70 +398,7 @@ const decodeLegacyUrl = (search: string): PlannerState => {
   return {
     name: "",
     perkColumns,
-    weapons,
-    attributePlans,
+    weapons: decodeLegacyWeapons(params.get("wpns") ?? ""),
+    attributePlans: decodeLegacyAttributes(params.get("attrs") ?? ""),
   };
-};
-
-/**
- * Decode planner state from URL query string.
- * Supports both new base64 format and legacy format.
- */
-export const decodePlannerStateFromQuery = (search: string): PlannerState => {
-  if (!search || search === "?") {
-    return {
-      name: "",
-      perkColumns: DEFAULT_COLUMN_TYPES.map((type, i) => ({
-        id: i,
-        type,
-        perks: [],
-      })),
-      weapons: { weapons: [] },
-      attributePlans: {},
-    };
-  }
-
-  if (isLegacyUrlFormat(search)) {
-    return decodeLegacyUrl(search);
-  }
-
-  const params = new URLSearchParams(search);
-  const name = params.get("name") ?? "";
-  const b64 = params.get("b");
-
-  if (!b64) {
-    return {
-      name,
-      perkColumns: DEFAULT_COLUMN_TYPES.map((type, i) => ({
-        id: i,
-        type,
-        perks: [],
-      })),
-      weapons: { weapons: [] },
-      attributePlans: {},
-    };
-  }
-
-  try {
-    const compact = fromBase64Url(b64);
-    const [perksStr = "", weaponsStr = "", attrsStr = ""] = compact.split("|");
-
-    return {
-      name,
-      perkColumns: decodePerks(perksStr),
-      weapons: decodeWeapons(weaponsStr),
-      attributePlans: decodeAttributes(attrsStr),
-    };
-  } catch {
-    return {
-      name,
-      perkColumns: DEFAULT_COLUMN_TYPES.map((type, i) => ({
-        id: i,
-        type,
-        perks: [],
-      })),
-      weapons: { weapons: [] },
-      attributePlans: {},
-    };
-  }
 };

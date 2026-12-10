@@ -155,7 +155,6 @@ import { useAttributeStore } from "@/stores/attributeStore";
 import {
   encodePlannerStateToQuery,
   decodePlannerStateFromQuery,
-  isLegacyUrlFormat,
 } from "@/services/urlCodecService";
 import type { PerkColumnType } from "@/types/PerkColumn";
 
@@ -247,17 +246,14 @@ const saveCurrentBuild = () => {
 
 const loadSavedBuild = (build: SavedBuild) => {
   activeSavedBuildId.value = build.id;
-
-  // Migrate legacy saved builds
-  if (isLegacyUrlFormat(build.query)) {
-    hydrateFromState(build.query);
-    nextTick(() => {
-      persistCurrentBuild(build.id);
-    });
-    return;
-  }
-
   hydrateFromState(build.query);
+
+  // Rewrites a stored query that is not in the current compact form, such as a legacy one.
+  nextTick(() => {
+    if (getCurrentQuery() !== build.query) {
+      persistCurrentBuild(build.id);
+    }
+  });
 };
 
 const onDeleteBuild = (build: SavedBuild) => {
