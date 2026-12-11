@@ -2,9 +2,9 @@
   <div class="flex flex-col items-center px-0.5 sm:px-2">
     <div class="relative mb-3">
       <button
-        @click="toggleColumnTypeSelector"
         class="group flex h-8 w-8 sm:h-10 sm:w-10 items-center justify-center rounded-full border border-slate-600/50 bg-slate-800/70 transition-all duration-200 hover:border-slate-400/60 hover:shadow-glow-sm disabled:cursor-default disabled:opacity-50 disabled:hover:border-slate-600/50 disabled:hover:shadow-none"
         :disabled="!allowTypeSelection"
+        @click="toggleColumnTypeSelector"
       >
         <img
           :src="getColumnIconSrc(columnType)"
@@ -19,7 +19,7 @@
       </button>
       <ColumnTypeSelector
         v-if="showTypeSelector"
-        :currentType="columnType"
+        :current-type="columnType"
         @columntype-selected="handleColumnTypeSelected"
         @close-columntype-selector="showTypeSelector = false"
       />
@@ -30,8 +30,8 @@
         <PerkSlot
           :selection="getSelectedPerk(tier)"
           :tier="tier"
-          :columnType="columnType"
-          :searchQuery="searchQuery"
+          :column-type="columnType"
+          :search-query="searchQuery"
           :race="race"
           @select-perk="onSelectPerk"
           @toggle-priority="onTogglePriority"

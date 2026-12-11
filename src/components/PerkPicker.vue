@@ -1,9 +1,9 @@
 <template>
   <div
+    ref="target"
     class="z-20 animate-scale-in rounded-xl border border-slate-600/40 bg-slate-900/95 p-3 shadow-glass backdrop-blur-sm"
     :class="position.position === 'fixed' ? 'fixed' : 'absolute'"
     :style="{ ...positionStyle, width: pickerWidth, maxWidth: 'min(90vw, 280px)' }"
-    ref="target"
   >
     <div
       v-if="perks.length === 0"
