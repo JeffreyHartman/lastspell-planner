@@ -1,6 +1,7 @@
 <template>
   <div class="relative">
     <div
+      ref="perkSlot"
       class="perk-slot-circle group"
       :class="{
         'perk-slot-circle--essential': perk && priority === 'essential',
@@ -10,7 +11,6 @@
       }"
       @click="togglePerkPicker"
       @contextmenu.prevent="onRightClick"
-      ref="perkSlot"
     >
       <img
         v-if="perk"
@@ -32,7 +32,7 @@
       v-if="showPerkPicker"
       :perks="availablePerks"
       :position="pickerPosition"
-      :selectedPerkId="perk?.id ?? null"
+      :selected-perk-id="perk?.id ?? null"
       @close-perk-picker="showPerkPicker = false"
       @select-perk="handleSelectPerk"
     />

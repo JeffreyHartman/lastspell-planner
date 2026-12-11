@@ -11,14 +11,14 @@ The Last Spell Planner is a build planner for the game "The Last Spell." Players
 ```bash
 npm run dev          # Start Vite dev server (port 5173)
 npm run build        # Type-check (vue-tsc) then build for production
-npm run lint         # ESLint with --fix across all source files (currently broken: see below)
+npm run lint         # ESLint across all source files (npm run lint:fix to apply fixes)
 npm run preview      # Preview production build locally
 npm test             # Run vitest once (npm run test:watch to watch)
 ```
 
 Tests live next to the code as `src/**/*.test.ts` and use `vitest.config.ts`, not `vite.config.ts`, because vitest bundles a newer Vite than the app build. Component tests mount with Vue's `createApp` in happy-dom (`// @vitest-environment happy-dom` at the top of the file); `@vue/test-utils` is not installed.
 
-`npm run lint` fails: ESLint 9 rejects `--ext`, and `typescript-eslint`, which `eslint.config.js` imports, is not installed. Before a PR, run `npm run build` and `npm test`.
+Before a PR, run `npm run lint`, `npm run build` and `npm test`.
 
 Domain terms are in `GLOSSARY.md`. Architecture decisions are in `docs/adr/`.
 

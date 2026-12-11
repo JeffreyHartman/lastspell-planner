@@ -2,22 +2,49 @@ import eslint from "@eslint/js";
 import tseslint from "typescript-eslint";
 import eslintPluginVue from "eslint-plugin-vue";
 import eslintConfigPrettier from "eslint-config-prettier";
+import globals from "globals";
 
-export default [
+export default tseslint.config(
+  {
+    ignores: ["dist/", "dist-ssr/", "node_modules/", "coverage/"],
+  },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
-  eslintPluginVue.configs["vue3-recommended"],
+  ...eslintPluginVue.configs["flat/recommended"],
   {
     files: ["**/*.vue"],
-    rules: {
-      // Any Vue-specific rules
+    languageOptions: {
+      parserOptions: {
+        parser: tseslint.parser,
+        extraFileExtensions: [".vue"],
+        sourceType: "module",
+      },
     },
   },
   {
-    files: ["**/*.ts", "**/*.tsx", "**/*.vue"],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+      },
+    },
     rules: {
-      // Any TypeScript-specific rules
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        {
+          argsIgnorePattern: "^_",
+          varsIgnorePattern: "^_",
+          caughtErrorsIgnorePattern: "^_",
+        },
+      ],
+    },
+  },
+  {
+    files: ["scripts/**", "*.config.{js,ts}"],
+    languageOptions: {
+      globals: {
+        ...globals.node,
+      },
     },
   },
   eslintConfigPrettier,
-];
+);
