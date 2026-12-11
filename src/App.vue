@@ -218,12 +218,12 @@ const persistCurrentBuild = (buildId?: string): SavedBuild => {
   return savedBuild;
 };
 
-const hydrateFromState = (search: string) => {
+const hydrateFromState = (search: string, savedName?: string) => {
   isHydrating.value = true;
 
   const state = decodePlannerStateFromQuery(search);
 
-  buildName.value = state.name || getDefaultBuildName();
+  buildName.value = savedName || state.name || getDefaultBuildName();
   initialPerkState.value = state.perkColumns;
   weaponStore.setWeapons(state.weapons);
   attributeStore.setPlans(state.attributePlans);
@@ -247,17 +247,15 @@ const saveCurrentBuild = () => {
 
 const loadSavedBuild = (build: SavedBuild) => {
   activeSavedBuildId.value = build.id;
+  hydrateFromState(build.query, build.name);
 
-  // Migrate legacy saved builds
+  // Compact queries are not rewritten on open, so data the decoder drops (such as
+  // a perk whose tier moved) stays in storage until the player edits the build.
   if (isLegacyUrlFormat(build.query)) {
-    hydrateFromState(build.query);
     nextTick(() => {
       persistCurrentBuild(build.id);
     });
-    return;
   }
-
-  hydrateFromState(build.query);
 };
 
 const onDeleteBuild = (build: SavedBuild) => {
